@@ -403,6 +403,7 @@ DWORD isShortCmd(strnew CmdLine, DWORD bytesRead) {
 
     // 检查用户输入的是不是指令表中的指令
     findCmdByUserKeyStr(CmdLine);
+    addCsToJsonAndPushJsonStr(newJsonObjectByString(CmdLine));
     return strlen(CmdLine.Name._char);
 }
 
@@ -427,7 +428,6 @@ void InteractiveMode() {
             bytesRead--;
         }
         isShortCmd(NEW_NAME(buffer), bytesRead);
-        addCsToJsonAndPushJsonStr(newJsonObjectByString(NEW_NAME(buffer)));
         bytesRead = strlen((char *)buffer);
         if (bytesRead > 0) {
             // 核心修复：正确处理异步写入

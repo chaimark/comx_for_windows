@@ -426,7 +426,9 @@ void InteractiveMode() {
         if (bytesRead > 0 && buffer[bytesRead - 1] == '\r') {
             bytesRead--;
         }
-        bytesRead = isShortCmd(NEW_NAME(buffer), bytesRead);
+        isShortCmd(NEW_NAME(buffer), bytesRead);
+        addCsToJsonAndPushJsonStr(newJsonObjectByString(NEW_NAME(buffer)));
+        bytesRead = strlen((char *)buffer);
         if (bytesRead > 0) {
             // 核心修复：正确处理异步写入
             if (!WriteFile(hSerial, buffer, bytesRead, &dwWritten, &osWrite)) {

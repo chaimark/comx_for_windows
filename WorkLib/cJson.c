@@ -273,7 +273,7 @@ static char *skipJsonString(strnew JsonStr, char *P, bool Strict) {
                 return NULL;
             }
             if (Strict) {
-                if(*P == 'u') {
+                if (*P == 'u') {
                     for (int i = 0; i < 4; i++) {
                         P++;
                         if ((P >= Limit) || (*P == '\0')) {
@@ -283,7 +283,7 @@ static char *skipJsonString(strnew JsonStr, char *P, bool Strict) {
                             return NULL;
                         }
                     }
-                } else if(*P != '"' && *P != '\\' && *P != '/' && *P != 'b' && *P != 'f' && *P != 'n' && *P != 'r' && *P != 't') {
+                } else if (*P != '"' && *P != '\\' && *P != '/' && *P != 'b' && *P != 'f' && *P != 'n' && *P != 'r' && *P != 't') {
                     return NULL;
                 }
             }
@@ -992,8 +992,7 @@ static bool jsonCheckRoot(strnew JsonInputStr, char Root) {
             continue;
         }
 
-        if ((Top->CloseChr == (unsigned char)'}') &&
-            ((Top->State == JSON_CHECK_ST_FIRST) || (Top->State == JSON_CHECK_ST_KEY))) {
+        if ((Top->CloseChr == (unsigned char)'}') && ((Top->State == JSON_CHECK_ST_FIRST) || (Top->State == JSON_CHECK_ST_KEY))) {
             if ((Top->State == JSON_CHECK_ST_FIRST) && (*P == '}')) { // 空对象
                 Depth--;
                 P++;

@@ -190,10 +190,14 @@ BOOL OpenSerialPort() {
 // 读线程只负责"收", 把字节追加到 g_rxBuf; 主线程负责判断一帧是否收完、打印、再发。
 // 这样避免读线程直接 fwrite 和主线程 printf 交叉输出, 也避免用"收到任意字节"当触发条件。
 #define RESPONSE_TIMEOUT_MS 1000 // 发送后等"第一个响应字节"的超时, 超时即认为开发板没响应
-#define TIMEOUT_LIMIT       5    // 连续超时达到该次数, 自动停止发送并等待按键
+#define FAILURE_LIMIT       1    // 连续失败(响应超时 / 回复 "Cmd":"Failed")达到该次数, 自动停止发送并等待按键; 可配置为 1 - 任意值
 #define RX_IDLE_MS          30   // 收到首字节后, 连续这么久没有新数据就认为一帧收完
 #define SEND_INTERVAL_MS    100  // 两次发送之间的间隔
 #define WRITE_TIMEOUT_MS    1000 // 单次异步写超时
+
+#if (FAILURE_LIMIT < 1)
+#error "FAILURE_LIMIT must be >= 1"
+#endif
 
 static CRITICAL_SECTION g_rxLock;
 static char g_rxBuf[4096];
@@ -316,6 +320,44 @@ static BOOL WriteFrame(const char *Data, DWORD Len, DWORD TimeoutMs) {
     return TRUE;
 }
 
+// ======================= 响应内容检查 =======================
+// 开发板执行命令出错时会回复类似:
+//   {"DevId":"992701","Cmd":"Failed","Data":{"ErrCode":1,"Msg":"UartOverrun"},"CheckCode":123}
+// 只要回复里带有 "Cmd":"Failed" 就说明本次发送失败, 与"响应超时"一起计入失败次数。
+// 这里按文本匹配, 允许冒号两侧有空白, 也不要求整帧是严格 Json(帧前后有杂散字符也能识别)。
+static BOOL IsFailedResponse(const char *Resp, DWORD Len) {
+    static const char KeyTxt[] = "\"Cmd\"";
+    static const char FailedTxt[] = "\"Failed\"";
+    const DWORD KeyLen = (DWORD)(sizeof(KeyTxt) - 1);
+    const DWORD FailedLen = (DWORD)(sizeof(FailedTxt) - 1);
+
+    if ((Resp == NULL) || (Len < KeyLen + FailedLen)) {
+        return FALSE;
+    }
+
+    const char *End = Resp + Len; // 数据区末尾(不含结束符)
+    const char *P = Resp;
+    while ((P = strstr(P, KeyTxt)) != NULL) {
+        const char *Q = P + KeyLen;
+        while ((Q < End) && isspace((unsigned char)*Q)) {
+            Q++;
+        }
+        if ((Q >= End) || (*Q != ':')) {
+            P = Q;
+            continue;
+        }
+        Q++;
+        while ((Q < End) && isspace((unsigned char)*Q)) {
+            Q++;
+        }
+        if (((DWORD)(End - Q) >= FailedLen) && (memcmp(Q, FailedTxt, FailedLen) == 0)) {
+            return TRUE;
+        }
+        P = Q;
+    }
+    return FALSE;
+}
+
 // ======================= 暂停/按键处理 =======================
 // 非阻塞检查是否按了 ESC(顺便丢弃其它排队按键)
 static BOOL EscPressed(void) {
@@ -358,7 +400,7 @@ static void NowTimeStr(char *Out, size_t Cap) {
 }
 
 void InteractiveMode() {
-    printf("\n--- Send fixed cmd, wait reply, repeat. ESC: pause | %d timeouts: stop | Ctrl+C: exit ---\n\n", TIMEOUT_LIMIT);
+    printf("\n--- Send fixed cmd, wait reply, repeat. ESC: pause | %d failures: stop | Ctrl+C: exit ---\n\n", FAILURE_LIMIT);
 
     char buffer[1024] = {0};
     DWORD bytesRead;
@@ -386,10 +428,10 @@ void InteractiveMode() {
 
     char Resp[4096];
     int Round = 0;
-    int TimeoutCnt = 0; // 连续超时次数
+    int FailCnt = 0; // 连续失败次数(响应超时 + 回复 "Cmd":"Failed")
 
     while (g_KeepRunning) {
-        // 空闲时按 ESC: 暂停, 不计数也不复位连续超时次数
+        // 空闲时按 ESC: 暂停, 不计数也不复位连续失败次数
         if (EscPressed()) {
             PauseWait("[paused] ESC pressed");
             continue;
@@ -405,7 +447,7 @@ void InteractiveMode() {
         NowTimeStr(TimeStr, sizeof(TimeStr));
         // TimeStr: 本地时间(毫秒精度); +N ms: 从本次发送到收完这一帧的耗时
         printf("\n%s\n", TimeStr);
-        printf("[%d] tx %lu bytes (timeout %d/%d)\n", Round, bytesRead, TimeoutCnt, TIMEOUT_LIMIT);
+        printf("[%d] tx %lu bytes (fail %d/%d)\n", Round, bytesRead, FailCnt, FAILURE_LIMIT);
         fflush(stdout);
 
         DWORD Start = GetTickCount();
@@ -430,16 +472,16 @@ void InteractiveMode() {
             continue;
         }
 
-        // 超时: 累加连续超时次数, 达到上限才停止(停止后复位)
+        // 超时: 累加连续失败次数, 达到上限才停止(停止后复位)
         if (RxLen() == 0) {
-            TimeoutCnt++;
-            printf("[%d] timeout %lu ms (%d/%d)\n", Round, (unsigned long)RESPONSE_TIMEOUT_MS, TimeoutCnt, TIMEOUT_LIMIT);
+            FailCnt++;
+            printf("[%d] failure: no response in %lu ms (%d/%d)\n", Round, (unsigned long)RESPONSE_TIMEOUT_MS, FailCnt, FAILURE_LIMIT);
             fflush(stdout);
-            if (TimeoutCnt >= TIMEOUT_LIMIT) {
-                printf("\n[!] %d consecutive timeouts, stop sending.\n", TimeoutCnt);
+            if (FailCnt >= FAILURE_LIMIT) {
+                printf("\n[!] %d consecutive failures, stop sending.\n", FailCnt);
                 fflush(stdout);
-                TimeoutCnt = 0; // 复位连续超时次数
-                PauseWait("[stopped] 5 consecutive timeouts");
+                FailCnt = 0; // 复位连续失败次数
+                PauseWait("[stopped] consecutive failures reached FAILURE_LIMIT");
             }
             continue;
         }
@@ -463,9 +505,24 @@ void InteractiveMode() {
         DWORD n = RxCopyOut(Resp, sizeof(Resp));
         printf("[%d] rx %lu bytes: \n%s", Round, n, Resp);
         fflush(stdout);
-        TimeoutCnt = 0; // 收到回复, 连续超时清零
 
-        // 3) 稍微等一下再发下一次
+        // 3) 检查回复内容: 带有 "Cmd":"Failed" 说明开发板执行出错, 同样计为一次失败
+        if (IsFailedResponse(Resp, n)) {
+            FailCnt++;
+            printf("\n[%d] failure: reply contains \"Cmd\":\"Failed\" (%d/%d)\n", Round, FailCnt, FAILURE_LIMIT);
+            fflush(stdout);
+            if (FailCnt >= FAILURE_LIMIT) {
+                printf("\n[!] %d consecutive failures, stop sending.\n", FailCnt);
+                fflush(stdout);
+                FailCnt = 0; // 复位连续失败次数
+                PauseWait("[stopped] consecutive failures reached FAILURE_LIMIT");
+            }
+            continue;
+        }
+
+        FailCnt = 0; // 收到正常回复, 连续失败次数清零
+
+        // 4) 稍微等一下再发下一次
         Sleep(SEND_INTERVAL_MS);
     }
 

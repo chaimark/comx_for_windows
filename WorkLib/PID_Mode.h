@@ -11,6 +11,7 @@ typedef struct _PIDController {
     double integral;       // 积分值
     double previous_error; // 上一次的误差
     double (*pid_compute)(struct _PIDController This, double NowValue, double dt);
+    void (*pid_reset)(struct _PIDController This, double setpoint, bool isClear);
 } PIDController;
 
 extern PIDController pid_init(double Kp, double Ki, double Kd, double setpoint);

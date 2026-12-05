@@ -219,11 +219,14 @@ static void RxReset(void) {
 
 // volatile LONG 在 x86/x64 上是原子读, 不需要加锁
 static LONG RxLen(void) {
-    return g_rxLen;
+	if (strlen(g_rxBuf) == 0) {
+		g_rxLen = 0;
+	}
+   	return g_rxLen;
 }
 
 static DWORD RxCopyOut(char *Out, DWORD Cap) {
-    DWORD Num;
+	DWORD Num;
     EnterCriticalSection(&g_rxLock);
     Num = (DWORD)g_rxLen;
     if (Num >= Cap) {
@@ -418,8 +421,6 @@ void InteractiveMode() {
     catString(SendBuf.Name._char, "\n", SendBuf.MaxLen, 1);
     bytesRead = (DWORD)strlen(buffer);
 
-    RxInit();
-    RxReset();
 
     HANDLE hThread = CreateThread(NULL, 0, ReadSerialThread, NULL, 0, NULL);
     if (hThread != NULL) {
@@ -430,6 +431,8 @@ void InteractiveMode() {
     int Round = 0;
     int FailCnt = 0; // 连续失败次数(响应超时 + 回复 "Cmd":"Failed")
 
+	RxInit();
+	RxReset();
     while (g_KeepRunning) {
         // 空闲时按 ESC: 暂停, 不计数也不复位连续失败次数
         if (EscPressed()) {
@@ -474,7 +477,7 @@ void InteractiveMode() {
 
         // 超时: 累加连续失败次数, 达到上限才停止(停止后复位)
         if (RxLen() == 0) {
-            FailCnt++;
+			FailCnt++;
             printf("[%d] failure: no response in %lu ms (%d/%d)\n", Round, (unsigned long)RESPONSE_TIMEOUT_MS, FailCnt, FAILURE_LIMIT);
             fflush(stdout);
             if (FailCnt >= FAILURE_LIMIT) {

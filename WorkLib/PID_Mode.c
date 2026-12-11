@@ -23,7 +23,7 @@ void _pid_reset(struct _PIDController This, double setpoint, bool isClear) {
         This.setpoint = setpoint;
         This.previous_error = 0.0;
     }
-    return ;
+    return;
 }
 
 // 初始化 PID 控制结构体

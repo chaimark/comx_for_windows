@@ -1,7 +1,9 @@
 {
     "isShowTime":false,
-    "cmd_Name_Array":["clsCarLen","readver","rpid","setpid","rfk","wfk","setpwm","readuart","setuartx","rck","wck","readld","setld","updown","motorEEprom","run","reboot","ReSetCarLen"],
+    "cmd_Name_Array":["add56F","delspeedF","clsCarLen","readver","rpid","setpid","rfk","wfk","setpwm","readuart","setuartx","rck","wck","readld","setld","updown","motorEEprom","run","reboot","ReSetCarLen"],
     "cmd_Var_Array":[
+        "{'Cmd':'Write','Data':{'Inverter':{'MotorFreqNow':46.62114519873228,'MotorStatus':-1},'TestCar':{'HinderArr':[0,0],'OpenHinder':false}},'DevId':'992701'}",
+        "{'Cmd':'Write','Data':{'Inverter':{'MotorFreqNow':0,'MotorStatus':0},'PwmOutput':{'FreqHz':1000,'DutyCycle':$,'Chx':$}},'DevId':'992701'}",
         "{'DevId':'992701','Cmd':'Write','Data':{'ClearPwm':true}}",
         "{'DevId':'992701','Cmd':'Read','DataArr':['VersionId']}",
         "{'DevId':'992701','Cmd':'Read','DataArr':['TestCar']}",

@@ -49,7 +49,7 @@ extern void addJsonItemData(strnew JsonStringSpace, const char *FromStr, ...);
         if (strlen(name) == 0) {                                                          \
             addJsonItemData(JsonStringSpace, ClassType_1);                                \
         } else {                                                                          \
-            addJsonItemData(JsonStringSpace, name ":" ClassType_1);                       \
+            addJsonItemData(JsonStringSpace, "%s:" ClassType_1, name);                    \
         }                                                                                 \
         code;                                                                             \
         catString(JsonStringSpace.Name._char, ClassType_2, JsonStringSpace.MaxLen, 1);    \
